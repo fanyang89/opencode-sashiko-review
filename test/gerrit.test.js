@@ -28,4 +28,13 @@ test("Gerrit ref lookup pins an explicit patch set or selects the latest numeric
   }
   assert.equal(gerritTarget("https://github.com/org/repo/pull/7"), undefined)
   assert.deepEqual(gerritTarget(`I${"a".repeat(40)}`), { changeId: `I${"a".repeat(40)}` })
+  const chain = gerritTarget(`chain ${url}/10`)
+  chain.repository = `file://${dir}`
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url.origin, "https://review.example")
+    assert.match(url.searchParams.get("q"), new RegExp(`commit:${hashes[0]}$`))
+    return Response.json([{ project: "team/storage", _number: 7, revisions: { [hashes[0]]: { _number: 2 } } }])
+  })
+  const report = await withGerritChange(dir, chain, async (_, id) => ({ content: id }))
+  assert.equal(report.content, hashes.join("\n\n"))
 })

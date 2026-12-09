@@ -9,7 +9,7 @@ export default Plugin.define({
   async setup(ctx) {
     await ctx.command.transform(editor => editor.add({
       name: "sashiko-review",
-      description: "Review commits, A..B, PR, PR #123, GitHub PR URLs, Gerrit change URLs or Change-Ids; list PRs with open OWNER/REPO",
+      description: "Review commits, ranges, GitHub PRs or Gerrit changes. Use chain <Gerrit URL or Change-Id> for a stack, open OWNER/REPO for open PRs.",
       async execute({ sessionID, prompt, delivery }) {
         await ctx.session.prompt({ sessionID, delivery,
           text: `Run the sashiko_review tool once with this literal target: ${JSON.stringify(prompt.text.trim())}. Display its report or error in Chinese. Do not edit files or publish comments.` })

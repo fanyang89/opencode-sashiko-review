@@ -47,6 +47,19 @@ noninteractive authentication. Both forms fetch the selected patch set into a
 temporary repository, review the commit against its parent and report in the
 session without voting or posting comments.
 
+## Review a Gerrit change chain
+
+Use `/sashiko-review chain <Gerrit URL or Change-Id>` with the **top change** of
+the stack. The default without `chain` reviews only the specified change. For
+example, `/sashiko-review chain https://review.example/c/zbs/+/1234/5` starts at
+patch set 5, even if the top change has a newer patch set.
+
+The plugin follows parent commits that match open changes in the same project.
+It reviews the exact dependency patch sets, oldest dependencies first, and
+visits shared ancestors only once. It stops at merged or unrelated parents.
+Descendants, siblings and topic-only peers are outside the selected stack.
+Discovery uses Gerrit SSH when available, otherwise the public REST API.
+
 ## Read the report
 
 Each report names the commit and its position in the range. `已确认` marks a
