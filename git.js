@@ -3,7 +3,7 @@ import { promisify } from "node:util"
 
 const exec = promisify(execFile)
 
-async function git(cwd, ...args) {
+export async function git(cwd, ...args) {
   const { stdout } = await exec("git", ["--no-pager", ...args], {
     cwd, maxBuffer: 2 * 1024 * 1024, timeout: 30_000,
   })
@@ -27,11 +27,11 @@ export function patch(cwd, id) {
     "--patch", "--no-color", "--no-ext-diff", "--no-textconv", id, "--")
 }
 
-export async function evidence(cwd, id, request) {
+export async function evidence(cwd, id, request, parent = `${id}^1`) {
   if (request.side !== undefined && !["parent", "revision"].includes(request.side)) {
     throw new Error("Expected side parent or revision")
   }
-  const tree = request.side === "parent" ? `${id}^1` : id
+  const tree = request.side === "parent" ? parent : id
   if (request.search && typeof request.search === "string" && !request.search.includes("\n")) {
     try {
       const root = (await git(cwd, "rev-parse", "--show-toplevel")).trimEnd()

@@ -20,9 +20,9 @@ function analysis(value) {
   return items
 }
 
-export async function review(cwd, id, generate) {
-  const snapshot = { commit: id, patch: await patch(cwd, id) }
-  const lookup = request => evidence(cwd, id, request)
+export async function review(cwd, id, generate, pullRequest) {
+  const snapshot = pullRequest ?? { commit: id, patch: await patch(cwd, id) }
+  const lookup = request => evidence(cwd, id, request, pullRequest?.mergeBase)
   const stage = (name, task, input, validate, tools = false) =>
     runStage({ name, task, input, validate, generate, lookup: tools ? lookup : undefined })
 

@@ -10,6 +10,29 @@
 Merge commits are compared with their first parent. The plugin reads source from
 the commit under review, even when the working tree has local edits.
 
+## Review a GitHub pull request
+
+After `gh pr checkout`, run `/sashiko-review PR`. The plugin uses `gh pr view`
+in the session directory to identify the current branch’s PR. It reviews the
+published PR head, excluding uncommitted changes and unpushed commits.
+
+Inside a GitHub checkout, use `/sashiko-review PR #134` to review pull request
+134 from its `origin`. This also works in a subdirectory. For a different
+repository (including the upstream of a fork), use its full PR URL.
+
+GitHub targets require Git and the authenticated GitHub CLI (`gh`). Run
+`/sashiko-review open OWNER/REPO` to list open PRs, including drafts. The
+listing includes a review command for each PR. The session invokes the review
+tool; listing skips the analysis stages.
+
+Pass a GitHub PR URL to review it from any session directory. The plugin reads
+the PR title, description and exact base and head revisions. It fetches those
+objects into a temporary repository without checking out the PR. The patch is
+the diff from the merge base to the head, so intermediate changes reverted
+within the PR are excluded. Parent evidence comes from the merge base. The
+plugin removes the temporary repository after review and does not publish
+comments, approve or merge the PR.
+
 ## Read the report
 
 Each report names the commit and its position in the range. `已确认` marks a

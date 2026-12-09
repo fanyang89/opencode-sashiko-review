@@ -12,18 +12,32 @@ Input:\n${JSON.stringify(input)}`
   for (;;) {
     const text = await generate(prompt)
     try {
-      const value = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""))
-      if (lookup && value && ("search" in value || "path" in value)) {
-        if (++queries > 8) throw new Error("Evidence budget exhausted; return the final object.")
-        const result = await lookup(value)
-        responses++
-        prompt += `\nQuery: ${JSON.stringify(value)}\nSnapshot evidence: ${JSON.stringify(result)}`
+      const blocks = [...text.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim)]
+      const body = (blocks.length === 1 ? blocks[0][1] : text).trim()
+      let value
+      try {
+        value = JSON.parse(body)
+      } catch (error) {
+        // Some models emit independent evidence queries as newline-delimited JSON.
+        if (!lookup || !body.includes("\n")) throw error
+        value = body.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line))
+      }
+      const batch = Array.isArray(value) ? value : [value]
+      if (lookup && batch.length && batch.every(q => q && typeof q === "object" && ("search" in q || "path" in q))) {
+        for (const query of batch) {
+          if (++queries > 8) throw new Error("Evidence budget exhausted; return the final object.")
+          const result = await lookup(query)
+          responses++
+          prompt += `\nQuery: ${JSON.stringify(query)}\nSnapshot evidence: ${JSON.stringify(result)}`
+        }
         continue
       }
       return validate(value, responses)
     } catch (error) {
       if (++retries > 1) throw new Error(`${name}: ${error.message}`)
-      prompt += `\nPrevious response rejected: ${error.message}. Correct the output or query.`
+      prompt += `\nRejected response (excerpt): ${JSON.stringify(text.slice(0, 2000))}
+Error: ${error.message}. Return one compact JSON object matching the requested fields.
+No commentary, markdown, trailing commas, or unescaped quotes inside strings.`
     }
   }
 }
