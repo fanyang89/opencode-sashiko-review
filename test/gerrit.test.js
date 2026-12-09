@@ -1,0 +1,31 @@
+import assert from "node:assert/strict"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import test from "node:test"
+import { gerritTarget, withGerritChange } from "../gerrit.js"
+import { git } from "../git.js"
+
+test("Gerrit ref lookup pins an explicit patch set or selects the latest numeric ref", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "gerrit-test-"))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await git(dir, "init", "-q")
+  const hashes = []
+  for (const version of ["2", "10"]) {
+    await git(dir, "-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false",
+      "commit", "--allow-empty", "-qm", version)
+    const id = (await git(dir, "rev-parse", "HEAD")).trim()
+    await git(dir, "update-ref", `refs/changes/07/7/${version}`, id)
+    hashes.push(id)
+  }
+  await git(dir, "update-ref", "refs/changes/07/7/meta", hashes[0])
+  const url = "https://review.example/c/team/storage/+/7"
+  for (const [suffix, expected] of [["/2", hashes[0]], ["", hashes[1]]]) {
+    const target = gerritTarget(url + suffix)
+    assert.equal(target.project, "team/storage")
+    target.repository = `file://${dir}`
+    assert.equal(await withGerritChange(dir, target, (_, id) => id), expected)
+  }
+  assert.equal(gerritTarget("https://github.com/org/repo/pull/7"), undefined)
+  assert.deepEqual(gerritTarget(`I${"a".repeat(40)}`), { changeId: `I${"a".repeat(40)}` })
+})

@@ -23,6 +23,7 @@ In OpenCode, review the latest commit or a branch:
 /sashiko-review main..HEAD
 /sashiko-review PR
 /sashiko-review PR #134
+/sashiko-review https://review.example/c/project/+/1234/5
 /sashiko-review open fanyang89/grpc-lite
 /sashiko-review https://github.com/fanyang89/grpc-lite/pull/134
 ```

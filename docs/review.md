@@ -33,6 +33,20 @@ within the PR are excluded. Parent evidence comes from the merge base. The
 plugin removes the temporary repository after review and does not publish
 comments, approve or merge the PR.
 
+## Review a Gerrit change
+
+Pass a change URL such as `/sashiko-review https://review.example/c/zbs/+/1234`.
+Append `/5` to review patch set 5. Without a patch-set number, the plugin
+selects the newest published patch set. In a matching checkout it reuses the Git
+remote; elsewhere the project must be fetchable over HTTP(S).
+
+From a Gerrit checkout, `/sashiko-review I<40 hex digits>` resolves the
+Change-Id using `gerrit query` over the `gerrit` or `origin` SSH remote. If the
+ID matches multiple branches, use the numbered change URL. SSH needs
+noninteractive authentication. Both forms fetch the selected patch set into a
+temporary repository, review the commit against its parent and report in the
+session without voting or posting comments.
+
 ## Read the report
 
 Each report names the commit and its position in the range. `已确认` marks a

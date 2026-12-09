@@ -2,13 +2,14 @@ import { Plugin } from "@opencode/plugin"
 import { commits } from "./git.js"
 import { review } from "./review.js"
 import { listOpen, resolveTarget, withPullRequest } from "./github.js"
+import { gerritTarget, withGerritChange } from "./gerrit.js"
 
 export default Plugin.define({
   id: "sashiko-review",
   async setup(ctx) {
     await ctx.command.transform(editor => editor.add({
       name: "sashiko-review",
-      description: "Review HEAD, a commit, A..B, PR (current branch), PR #123 or a GitHub PR URL; list PRs with open OWNER/REPO",
+      description: "Review commits, A..B, PR, PR #123, GitHub PR URLs, Gerrit change URLs or Change-Ids; list PRs with open OWNER/REPO",
       async execute({ sessionID, prompt, delivery }) {
         await ctx.session.prompt({ sessionID, delivery,
           text: `Run the sashiko_review tool once with this literal target: ${JSON.stringify(prompt.text.trim())}. Display its report or error in Chinese. Do not edit files or publish comments.` })
@@ -31,6 +32,11 @@ export default Plugin.define({
         }
         try {
           await progress({ status: `正在读取审查目标：${text.trim() || "HEAD"}…` })
+          const change = gerritTarget(text)
+          if (change) return await withGerritChange(cwd, change, async (dir, id, label) => {
+            await progress({ status: `正在审查 ${label}` })
+            return { content: `## ${label}\n\n${id}\n\n${await review(dir, id, generate)}` }
+          })
           const target = await resolveTarget(cwd, text)
           if (target) {
             if (!target.number) {
