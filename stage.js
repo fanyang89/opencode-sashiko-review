@@ -1,5 +1,31 @@
 export class StageOutputError extends Error {}
 
+// Accept adjacent JSON objects, but never recover a prefix from truncated output.
+function decode(text) {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    const objects = []
+    let start = 0
+    let depth = 0
+    let quoted = false
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]
+      if (!depth) {
+        if (/\s/.test(c)) continue
+        if (c !== "{") throw error
+        start = i
+      }
+      if (quoted && c === "\\") i++
+      else if (c === '"') quoted = !quoted
+      else if (!quoted && c === "{") depth++
+      else if (!quoted && c === "}" && --depth === 0) objects.push(JSON.parse(text.slice(start, i + 1)))
+    }
+    if (depth || objects.length < 2) throw error
+    return objects
+  }
+}
+
 // Every invocation owns its history. Parallel stages only share immutable input.
 export async function runStage({ name, task, input, validate, lookup, generate, recovery, debug }) {
   let prompt = `Stage: ${name}
@@ -16,22 +42,18 @@ Input:\n${JSON.stringify(input)}`
     try {
       const blocks = [...text.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim)]
       const body = (blocks.length === 1 ? blocks[0][1] : text).trim()
-      let value
-      try {
-        value = JSON.parse(body)
-      } catch (error) {
-        // Some models emit independent evidence queries as newline-delimited JSON.
-        if (!lookup || !body.includes("\n")) throw error
-        value = body.split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line))
-      }
+      const value = decode(body)
       const batch = Array.isArray(value) ? value : [value]
-      if (lookup && batch.length && batch.every(q => q && typeof q === "object" && ("search" in q || "path" in q))) {
-        for (const query of batch) {
-          if (++queries > 8) throw new Error("Evidence budget exhausted; return the final object.")
+      const requests = batch.filter(q => q && typeof q === "object" && ("search" in q || "path" in q))
+      if (lookup && requests.length) {
+        if (queries >= 8) throw new Error("Evidence budget exhausted; return the final object.")
+        for (const query of requests.slice(0, 8 - queries)) {
+          queries++
           const result = await lookup(query)
           responses++
           prompt += `\nQuery: ${JSON.stringify(query)}\nSnapshot evidence: ${JSON.stringify(result)}`
         }
+        prompt += `\nReassess using the returned evidence. ${8 - queries} evidence queries remain.`
         retries = 0
         continue
       }
@@ -45,6 +67,7 @@ Input:\n${JSON.stringify(input)}`
             return validate(recovery.parse(fallback), responses)
           } catch (fallbackError) {
             await debug?.rejected(name, fallbackError, fallback)
+            if (fallback.trim() === "INCOMPLETE") throw new StageOutputError(`${name}: 现有证据不足，未能完成分析。`)
             throw new StageOutputError(`${name}: JSON 和备用格式均无效，未能完成分析。`)
           }
         }
