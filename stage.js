@@ -1,4 +1,5 @@
 export class StageOutputError extends Error {}
+export class PromptRejectedError extends Error {}
 
 // Accept adjacent JSON objects, but never recover a prefix from truncated output.
 function decode(text) {
@@ -37,8 +38,21 @@ Input:\n${JSON.stringify(input)}`
   let queries = 0
   let responses = 0
   let retries = 0
+  async function request(text) {
+    try {
+      return await generate(text)
+    } catch (error) {
+      // Provider exceptions may include the entire request. Log metadata only.
+      const rejected = [error?.code, error?.message, error?.cause?.code, error?.cause?.message]
+        .some(field => typeof field === "string" && /\binvalid_prompt\b/i.test(field))
+      const diagnostic = rejected ? "invalid_prompt" : "generation failed"
+      await debug?.rejected(name, new Error(diagnostic))
+      if (rejected) throw new PromptRejectedError(`${name}: invalid_prompt，服务拒绝了该请求，未重试。`)
+      throw error
+    }
+  }
   for (;;) {
-    const text = await generate(prompt)
+    const text = await request(prompt)
     try {
       const blocks = [...text.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim)]
       const body = (blocks.length === 1 ? blocks[0][1] : text).trim()
@@ -62,7 +76,7 @@ Input:\n${JSON.stringify(input)}`
       await debug?.rejected(name, error, text)
       if (++retries > 1) {
         if (error instanceof SyntaxError && recovery) {
-          const fallback = await generate(`${prompt}\n${recovery.instruction}`)
+          const fallback = await request(`${prompt}\n${recovery.instruction}`)
           try {
             return validate(recovery.parse(fallback), responses)
           } catch (fallbackError) {

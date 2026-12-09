@@ -5,6 +5,19 @@ import test from "node:test"
 import { debugRun } from "../debug.js"
 import { runStage } from "../stage.js"
 
+test("provider rejection records the stage without retrying or logging the prompt", async t => {
+  const debug = await debugRun()
+  t.after(() => rm(debug.directory, { recursive: true, force: true }))
+  let calls = 0
+  await assert.rejects(runStage({ name: "goal", task: "private input", debug,
+    generate: () => { calls++; throw new Error("invalid_prompt: private input") },
+  }), /goal: invalid_prompt/)
+  assert.equal(calls, 1)
+  const [file] = await readdir(debug.directory)
+  assert.deepEqual(JSON.parse(await readFile(join(debug.directory, file), "utf8")),
+    { stage: "goal", error: "invalid_prompt" })
+})
+
 test("debug preserves rejected output even if the next turn succeeds", async t => {
   const debug = await debugRun()
   t.after(() => rm(debug.directory, { recursive: true, force: true }))

@@ -1,5 +1,5 @@
 import { evidence, patch } from "./git.js"
-import { parallel, runStage } from "./stage.js"
+import { parallel, PromptRejectedError, runStage } from "./stage.js"
 import { core, optional, proof } from "./prompts/infra.js"
 
 function requireValue(condition, message) {
@@ -66,7 +66,7 @@ Return {"concerns":[{"location":"path:line","reason":"trigger, evidence and impa
 Use empty arrays when appropriate.`, snapshot, analysis, true, analysisRecovery)
       return items.map(item => ({ ...item, stage: name }))
     } catch (error) {
-      if (Object.hasOwn(core, name)) throw error
+      if (Object.hasOwn(core, name) || error instanceof PromptRejectedError) throw error
       failures.push(`${name}: ${error.message}`)
       return []
     }
