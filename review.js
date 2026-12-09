@@ -20,11 +20,30 @@ function analysis(value) {
   return items
 }
 
-export async function review(cwd, id, generate, pullRequest) {
+// Code excerpts in reasons often contain quotes or backslashes. This final
+// response format needs no escaping; reject the whole answer on unknown lines.
+const analysisRecovery = {
+  instruction: `Final response: stop querying and summarize your analysis using plain lines INSTEAD of JSON.
+One line per item: CONCERN path:line | reason or DISMISSED path:line | counterevidence.
+Return NONE alone only if the analysis is complete and there are no items.
+Return INCOMPLETE if you lack the evidence to finish. No headings or code fences.`,
+  parse(text) {
+    const result = { concerns: [], dismissed: [] }
+    if (text.trim() === "NONE") return result
+    for (const line of text.trim().split(/\r?\n/)) {
+      const match = /^(CONCERN|DISMISSED) (.+?:\d+) \| (.+)$/.exec(line)
+      if (!match) throw new Error("Invalid analysis record")
+      result[match[1] === "CONCERN" ? "concerns" : "dismissed"].push({ location: match[2], reason: match[3] })
+    }
+    return result
+  },
+}
+
+export async function review(cwd, id, generate, pullRequest, debug) {
   const snapshot = pullRequest ?? { commit: id, patch: await patch(cwd, id) }
   const lookup = request => evidence(cwd, id, request, pullRequest?.mergeBase)
-  const stage = (name, task, input, validate, tools = false) =>
-    runStage({ name, task, input, validate, generate, lookup: tools ? lookup : undefined })
+  const stage = (name, task, input, validate, tools = false, recovery) =>
+    runStage({ name, task, input, validate, generate, lookup: tools ? lookup : undefined, recovery, debug })
 
   const selected = await stage("planning",
     `Select stages by changed behavior, not file names. Select both storage and consensus if
@@ -44,7 +63,7 @@ including evidenced maintenance costs. For suggested fixes, prefer deletion or e
 over new layers, configuration or dependencies; preserve the full required behavior.
 Return {"concerns":[{"location":"path:line","reason":"trigger, evidence and impact"}],
 "dismissed":[{"location":"path:line","reason":"suspected problem and concrete counterevidence"}]}.
-Use empty arrays when appropriate.`, snapshot, analysis, true)
+Use empty arrays when appropriate.`, snapshot, analysis, true, analysisRecovery)
       return items.map(item => ({ ...item, stage: name }))
     } catch (error) {
       if (Object.hasOwn(core, name)) throw error

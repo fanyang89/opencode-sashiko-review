@@ -60,6 +60,9 @@ visits shared ancestors only once. It stops at merged or unrelated parents.
 Descendants, siblings and topic-only peers are outside the selected stack.
 Discovery uses Gerrit SSH when available, otherwise the public REST API.
 
+If a stage repeatedly returns unreadable JSON, the chain marks the affected
+change incomplete and continues. A failed change is not a clean review.
+
 ## Read the report
 
 Each report names the commit and its position in the range. `已确认` marks a
@@ -68,6 +71,29 @@ A failed specialist stage is listed under `审查不完整`. A fatal stage failu
 the range and leaves earlier reports in the session.
 
 ## Model and evidence limits
+
+### Debugging stage output
+
+Set `options.debug` to `true` on the plugin entry in `opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "git+https://github.com/fanyang89/opencode-sashiko-review.git",
+      "options": { "debug": true }
+    }
+  ]
+}
+```
+
+Keep the revision suffix on an existing pinned package. Debugging is off by
+default. When enabled, each run reports its private directory under the OpenCode
+server’s `TMPDIR` (or OS temp directory). Each rejected stage response is saved
+verbatim with the stage name and error. These files can include code excerpts;
+they remain available after the review until removed.
+
+### Model context and Git output
 
 The plugin sends the patch and requested source excerpts to the session model,
 or to the server default if none is selected. A large patch can exceed its

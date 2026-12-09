@@ -13,8 +13,10 @@
    or dismissing a concern.
 5. **Report.** Render decisions directly into Markdown without a model call.
 
-`stage.js` isolates stage history, retries invalid output once and limits a
-tool-enabled stage to eight snapshot queries. Up to three stages run at once.
+`stage.js` isolates stage history, retries invalid output once per turn and
+limits a tool-enabled stage to eight snapshot queries. Up to three stages run at
+once. If an analysis response still cannot be parsed as JSON, one final call can
+return plain-text records. Those records go through the same analysis validator.
 `git.js` resolves revisions and supplies read-only snapshot evidence. Searches
 and file reads default to the reviewed commit. Stages can also inspect its first
 parent to distinguish a regression from a pre-existing defect.

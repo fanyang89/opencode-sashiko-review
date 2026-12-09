@@ -3,6 +3,7 @@ import { commits } from "./git.js"
 import { review } from "./review.js"
 import { listOpen, resolveTarget, withPullRequest } from "./github.js"
 import { gerritTarget, withGerritChange } from "./gerrit.js"
+import { debugRun } from "./debug.js"
 
 export default Plugin.define({
   id: "sashiko-review",
@@ -23,6 +24,9 @@ export default Plugin.define({
       async execute({ target: text }, { sessionID, progress, signal }) {
         const session = await ctx.session.get({ sessionID })
         const cwd = session.location.directory
+        const debug = ctx.options?.debug === true ? await debugRun() : undefined
+        const runReview = (dir, id, pr) => review(dir, id, generate, pr, debug)
+        const output = text => ({ content: debug ? `${text}\n\n调试目录：${debug.directory}` : text })
         const reports = []
         const generate = async prompt => {
           signal.throwIfAborted()
@@ -35,25 +39,25 @@ export default Plugin.define({
           const change = gerritTarget(text)
           if (change) return await withGerritChange(cwd, change, async (dir, id, label) => {
             await progress({ status: `正在审查 ${label}` })
-            return { content: `## ${label}\n\n${id}\n\n${await review(dir, id, generate)}` }
-          })
+            return { content: `## ${label}\n\n${id}\n\n${await runReview(dir, id)}` }
+          }).then(result => output(result.content))
           const target = await resolveTarget(cwd, text)
           if (target) {
             if (!target.number) {
-              return { content: await listOpen(target.repo) }
+              return output(await listOpen(target.repo))
             }
             return await withPullRequest(target, async (dir, pr) => {
               await progress({ status: `正在审查 ${target.repo}#${target.number} · ${pr.commit.slice(0, 12)}` })
-              const result = pr.patch ? await review(dir, pr.commit, generate, pr) : "审查范围为空。"
-              return { content: `## ${target.repo}#${target.number} · ${pr.title}\n\n${pr.url}\n\n${pr.mergeBase}...${pr.commit}\n\n${result}` }
+              const result = pr.patch ? await runReview(dir, pr.commit, pr) : "审查范围为空。"
+              return output(`## ${target.repo}#${target.number} · ${pr.title}\n\n${pr.url}\n\n${pr.mergeBase}...${pr.commit}\n\n${result}`)
             })
           }
           const ids = await commits(cwd, text)
-          if (!ids.length) return { content: "审查范围为空。" }
+          if (!ids.length) return output("审查范围为空。")
           for (const [index, id] of ids.entries()) {
             try {
               await progress({ status: `正在审查 ${id} (${index + 1}/${ids.length})` })
-              reports.push(`## ${id} (${index + 1}/${ids.length})\n\n${await review(cwd, id, generate)}`)
+              reports.push(`## ${id} (${index + 1}/${ids.length})\n\n${await runReview(cwd, id)}`)
             } catch (error) {
               throw new Error(`${id} (${index + 1}/${ids.length})。${error.message}`)
             }
@@ -61,7 +65,7 @@ export default Plugin.define({
         } catch (error) {
           reports.push(`审查未完成：${error.message}`)
         }
-        return { content: reports.join("\n\n") }
+        return output(reports.join("\n\n"))
       },
     }))
   },

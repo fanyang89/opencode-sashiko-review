@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { git } from "./git.js"
+import { StageOutputError } from "./stage.js"
 
 const exec = promisify(execFile)
 const projectPattern = /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/
@@ -111,7 +112,7 @@ export async function withGerritChange(cwd, target, run) {
         reports.push((await run(dir, entry.sha, position)).content)
       } catch (error) {
         reports.push(`审查未完成：${position}。${error.message}`)
-        break
+        if (!(error instanceof StageOutputError)) break
       }
     }
     return { content: reports.join("\n\n") }

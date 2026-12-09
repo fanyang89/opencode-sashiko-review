@@ -5,6 +5,7 @@ import { join } from "node:path"
 import test from "node:test"
 import { gerritTarget, withGerritChange } from "../gerrit.js"
 import { git } from "../git.js"
+import { review } from "../review.js"
 
 test("Gerrit ref lookup pins an explicit patch set or selects the latest numeric ref", async t => {
   const dir = await mkdtemp(join(tmpdir(), "gerrit-test-"))
@@ -37,4 +38,22 @@ test("Gerrit ref lookup pins an explicit patch set or selects the latest numeric
   })
   const report = await withGerritChange(dir, chain, async (_, id) => ({ content: id }))
   assert.equal(report.content, hashes.join("\n\n"))
+  for (const final of ["NONE", "INCOMPLETE"]) {
+    let recovered = 0
+    const report = await withGerritChange(dir, chain, async (cwd, id) => {
+      const result = await review(cwd, id, async prompt => {
+        if (prompt.startsWith("Stage: planning")) return '{"stages":[]}'
+        if (id === hashes[0] && prompt.startsWith("Stage: execution-flow")) {
+          if (!prompt.includes("INSTEAD of JSON")) return '{"concerns":'
+          recovered++
+          return final
+        }
+        return '{"concerns":[],"dismissed":[]}'
+      })
+      return { content: `${id}: ${result}` }
+    })
+    assert.equal(recovered, 1)
+    assert.ok(report.content.includes(hashes[1]))
+    assert.equal(report.content.includes("审查未完成"), final === "INCOMPLETE")
+  }
 })
