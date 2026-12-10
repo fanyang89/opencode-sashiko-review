@@ -15,6 +15,8 @@ test("PR lookup shows a start message and a visible failure without a model call
       prompt: input => { prompt = input },
     },
   })
+  await command.execute({ sessionID: "test", prompt: { text: "" } })
+  assert.match(prompt.text, /sashiko_review.*"HEAD"/)
   await command.execute({ sessionID: "test", prompt: { text: "PR" } })
   assert.match(prompt.text, /sashiko_review.*"PR"/)
   const result = await tool.execute({ target: "PR" }, {
